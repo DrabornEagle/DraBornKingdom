@@ -1,0 +1,21 @@
+name: Kingdom • İmzalı sürüm
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and release APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          cd "releases/$GITHUB_REF_NAME"
+          sha256sum -c SHA256SUMS.txt
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$tools" verify --print-certs DraBornKingdom.apk | grep -F '21dffe122558c05cd01ca0af53073b15ce8b9ea0cb9be4f00fdc8c2a778a30ae'
+          gh release create "$GITHUB_REF_NAME" DraBornKingdom.apk SHA256SUMS.txt --verify-tag --notes-file notes.md --title "DraBorn Kingdom $GITHUB_REF_NAME · Şafak Kalesi" --latest
