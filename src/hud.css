@@ -38,7 +38,7 @@
 #book,
 #where,
 #boss {
-  background: #061127d9;
+  background: #1c101bd9;
   border: 1px solid var(--border);
   box-shadow: 0 3px 12px #050e2c29;
   border-radius: 10px;
@@ -68,7 +68,7 @@
   line-height: 19px;
   font-size: 12px;
   color: #ffec9f;
-  background: #152543;
+  background: #3a232c;
   border: 1px solid var(--gold);
   border-radius: 50%;
 }
@@ -130,15 +130,15 @@
   padding: 5px;
   border-radius: 11px;
   gap: 5px;
-  background: #061327b8;
-  box-shadow: 0 4px 11px #11244852;
+  background: #24151cb8;
+  box-shadow: 0 4px 11px #38152652;
 }
 #bar button {
   position: relative;
   height: var(--h);
   aspect-ratio: 1;
-  background: #112442ce;
-  border: 1px solid #8a95a6;
+  background: #38222cce;
+  border: 1px solid #b68f64;
   border-radius: 8px;
   font-size: calc(var(--h) * 0.4);
 }
@@ -155,7 +155,7 @@
   right: 3px;
   font-size: 11px;
   color: white;
-  text-shadow: 0 1px 4px #061127;
+  text-shadow: 0 1px 4px #1c101b;
 }
 #book {
   top: calc(var(--top) + var(--h) + 36px);
@@ -186,7 +186,7 @@
 }
 #hints button {
   padding: 9px 14px;
-  background: #0a1931dc;
+  background: #2a1420dc;
   border: 1px solid #ffe28b;
   border-radius: 9px;
   color: var(--gold);
@@ -218,7 +218,7 @@
   font-size: 13px;
   font-weight: 800;
   border-radius: 6px;
-  background: #081326c9;
+  background: #23121cc9;
   padding: 4px 9px;
   text-shadow: 0 2px 3px #040713;
 }
@@ -234,6 +234,7 @@
   font-size: 27px;
 }
 #hurt {
+  pointer-events: none;
   position: absolute;
   inset: 0;
   background: radial-gradient(transparent 45%, #dc18249c);
@@ -303,36 +304,6 @@
 .missing {
   color: #ff927c;
 }
-#sheet.bigmap {
-  width: fit-content;
-  max-width: 100%;
-}
-.mapgrid {
-  display: flex;
-  gap: 14px;
-}
-#atlas {
-  display: block;
-  touch-action: none;
-  width: min(67vh, 58vw);
-  height: min(67vh, 58vw);
-  border-radius: 9px;
-  cursor: crosshair;
-}
-.legend {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 180px;
-}
-.legend p {
-  line-height: 1.95;
-}
-.legend .round {
-  padding: 0;
-  min-height: 36px;
-  height: 36px;
-}
 @media (pointer: coarse), (max-width: 760px) {
   #hud {
     --h: clamp(34px, 5.4vw, 46px);
@@ -378,7 +349,7 @@
     align-items: center;
     justify-content: center;
     border: 2px solid #fff8d45e;
-    background: #06112850;
+    background: #22141c50;
   }
   #joystick div {
     width: 45%;
@@ -441,23 +412,6 @@
   #bar {
     gap: 3px;
   }
-  .mapgrid {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-  #atlas {
-    width: min(76vw, 55vh);
-    height: min(76vw, 55vh);
-    margin: auto;
-  }
-  .legend {
-    width: auto;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-  .legend p {
-    font-size: 11px;
-  }
   .inventory {
     grid-template-columns: repeat(3, 1fr);
   }
@@ -480,28 +434,6 @@
   }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  .legend {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    width: 270px;
-    gap: 5px;
-    align-content: start;
-  }
-  .legend p {
-    font-size: 10px;
-  }
-  .legend small {
-    font-size: 10px;
-  }
-  .legend button {
-    padding: 5px;
-    min-height: 34px;
-    font-size: 12px;
-  }
-  #atlas {
-    width: min(67vh, 42vw);
-    height: min(67vh, 42vw);
-  }
   #hud {
     --h: 35px;
   }

@@ -48,15 +48,32 @@ test('Signup, authentication, consent, same-room join, 5 sockets, shared edits a
   let peer = await connect(await ticket(b.name, B))
   for (let i = 0; i < 3; i++) await connect(await ticket())
   assert.match((await ticket()).error, /dolu/)
-  let check = once(peer, 'message')
+  const roundTrip = () =>
+    Promise.all(clients.map((s) => once(s, 'message', { signal: AbortSignal.timeout(5500) })))
+  let check = roundTrip()
   w.send(JSON.stringify({ t: 'edit', x: 0, y: 15, z: 22, b: 0 }))
   await check
   assert.equal(peer.events.at(-1).events[0].t, 'edit')
   assert.equal(peer.events.at(-1).people.length, 5)
-  check = once(peer, 'message')
+  check = roundTrip()
   w.send(JSON.stringify({ t: 'summon', kind: 'void' }))
   await check
   assert.ok(peer.events.at(-1).list.some((a) => a[1] === 'void'))
+  for (const action of [
+    { t: 'weather', kind: 'tornado' },
+    { t: 'dismiss' },
+    { t: 'summon', kind: 'moon', variant: 'frost' }
+  ]) {
+    const received = roundTrip()
+    w.send(JSON.stringify(action))
+    const packets = (await received).map(([data]) => JSON.parse(data))
+    for (const packet of packets) {
+      assert.equal(packet.events[0].t, { weather: 'sky', dismiss: 'dismiss', summon: 'rise' }[action.t])
+      assert.deepEqual(packet.weather, packets[0].weather)
+      assert.equal(packet.weather.kind, 'tornado')
+      if (action.t === 'summon') assert.equal(packet.list.find((m) => m[1] === 'moon')[10], 'frost')
+    }
+  }
   assert.ok((await api('logout', a, A)).ok)
   assert.ok((await api('friends', a, A)).error)
 })

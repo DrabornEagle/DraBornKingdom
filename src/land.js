@@ -221,9 +221,11 @@ export class Land {
   }
   change(i, b) {
     if (this.blocks[i] === b) return
+    this.revision = (this.revision || 0) + 1
     this.blocks[i] = b
     this.edits.set(i, b)
     let [x, , z] = unpack(i)
+    this.chartDirty?.add(x + R + (z + R) * N)
     for (let a of [-1, 0, 1])
       for (let c of [-1, 0, 1]) this.dirty.add(Math.floor((x + a) / 16) + ',' + Math.floor((z + c) / 16))
   }

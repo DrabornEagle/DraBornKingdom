@@ -6,9 +6,9 @@
 :root {
   color-scheme: dark;
   --gold: #ffdc94;
-  --muted: #aec1d6;
+  --muted: #d9bcb2;
   --border: #e4c18473;
-  --navy: #081628;
+  --night: #21131c;
   --edge: clamp(20px, 3.2vw, 76px);
   --cut: polygon(
     12px 0,
@@ -25,7 +25,7 @@
     Manrope,
     sans-serif;
   color: #fffbf2;
-  background: var(--navy);
+  background: var(--night);
 }
 * {
   box-sizing: border-box;
@@ -126,7 +126,7 @@ img {
 }
 #home {
   isolation: isolate;
-  background: #132540;
+  background: #361f24;
 }
 .landscape {
   z-index: -4;
@@ -136,8 +136,8 @@ img {
 .shade {
   z-index: -3;
   background:
-    linear-gradient(90deg, #020f21e6 0%, #061329b8 14%, #0a193a73 29%, #06163600 49%),
-    linear-gradient(0deg, #00091bba, transparent 20%, transparent 86%, #08112f26);
+    linear-gradient(90deg, #1b0a13e6 0%, #210f17b8 14%, #3e202973 29%, #2f102000 49%),
+    linear-gradient(0deg, #160811ba, transparent 20%, transparent 86%, #2d131926);
 }
 .motes {
   pointer-events: none;
@@ -239,7 +239,7 @@ footer {
   aspect-ratio: 1;
   border: 1px solid #ffdf979e;
   border-radius: 50%;
-  background: linear-gradient(#13294af2, #081328ef);
+  background: linear-gradient(#492930f2, #21121cef);
   box-shadow:
     inset 0 0 0 3px #030f2055,
     0 4px 12px #08102044;
@@ -395,7 +395,7 @@ nav button:nth-child(4) {
   color: #fff8e9;
 }
 .option:before {
-  background: linear-gradient(105deg, #142740fa, #0c1c34fa 55%, #10233bed);
+  background: linear-gradient(105deg, #4a2831fa, #291724fa 55%, #38202bed);
   box-shadow: inset 0 2px 0 #58758e30;
 }
 .option svg {
@@ -446,7 +446,7 @@ em {
   padding: 7px 16px 7px 7px;
   gap: 1.05em;
   border-radius: 11px;
-  background: linear-gradient(108deg, #20193ff2, #061326f2 70%);
+  background: linear-gradient(108deg, #4a242bf2, #20131df2 70%);
   border: 1px solid #ecd19b8c;
   font-size: clamp(14px, 1.11vw, 22px);
   text-align: left;
@@ -486,7 +486,7 @@ em {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(145deg, #172e4c, #0b1a30 48%, #091526);
+  background: linear-gradient(145deg, #3b1f2c, #271920 48%, #1e121a);
   border: 1px solid #dfbf82a8;
   box-shadow:
     0 22px 90px #0009,
@@ -527,7 +527,7 @@ h3 {
 .content {
   overflow: auto;
   padding: 22px 24px;
-  scrollbar-color: #b89150 #05102b;
+  scrollbar-color: #b89150 #1d0f17;
   scrollbar-width: thin;
   overscroll-behavior: contain;
   display: flex;
@@ -541,8 +541,8 @@ h3 {
 input:not([type='range']),
 a.primary {
   padding: 12px 14px;
-  background: #142941;
-  border: 1px solid #48617b;
+  background: #38252c;
+  border: 1px solid #77514a;
   border-radius: 8px;
   font-size: 14px;
   min-height: 45px;
@@ -602,7 +602,7 @@ input[type='range'] {
   margin: 12px 0;
 }
 input:not([type='range']) {
-  background: #051122;
+  background: #1d0f18;
   color: #fff;
 }
 form:not(.line) {
@@ -642,7 +642,7 @@ form:not(.line) {
 }
 .line + .line {
   padding-top: 12px;
-  border-top: 1px solid #40526b;
+  border-top: 1px solid #774838;
   margin-top: 12px;
 }
 .heroes button {
@@ -673,7 +673,7 @@ form:not(.line) {
   left: 50%;
   transform: translate(-50%, -10px);
   pointer-events: none;
-  background: #061428f5;
+  background: #24161ef5;
   color: var(--gold);
   box-shadow: 0 4px 22px #0006;
   text-align: center;
@@ -696,7 +696,7 @@ form:not(.line) {
 }
 .loading div {
   height: 4px;
-  background: linear-gradient(90deg, transparent, #ffe188, transparent) 0 0/65% 100% no-repeat #071024;
+  background: linear-gradient(90deg, transparent, #ffe188, transparent) 0 0/65% 100% no-repeat #201018;
   animation: load 1.3s linear infinite;
 }
 .loading p {
@@ -721,7 +721,7 @@ form:not(.line) {
     scale: 1.03;
   }
   .option:hover:before {
-    background: linear-gradient(100deg, #263e60, #14243b);
+    background: linear-gradient(100deg, #733929, #442333);
   }
 }
 @media (max-aspect-ratio: 6/5) {
@@ -737,7 +737,7 @@ form:not(.line) {
   }
   .shade {
     background:
-      linear-gradient(90deg, #020d22db, transparent 72%), linear-gradient(0deg, #071026b5, transparent 24%);
+      linear-gradient(90deg, #170915db, transparent 72%), linear-gradient(0deg, #210f19b5, transparent 24%);
   }
 }
 @media (max-aspect-ratio: 3/4) {
@@ -747,7 +747,7 @@ form:not(.line) {
     background-size: cover;
   }
   .shade {
-    background: linear-gradient(to top, #071327 32%, #071327e8 39%, transparent 68%, #07132744);
+    background: linear-gradient(to top, #20111b 32%, #20111be8 39%, transparent 68%, #20111b44);
   }
   .launcher {
     --w: min(87vw, 48vh);
@@ -795,7 +795,7 @@ form:not(.line) {
     gap: 8px;
   }
   #profile {
-    background: #07152bd1;
+    background: #26131dd1;
     border-radius: 11px;
     padding-right: 9px;
   }

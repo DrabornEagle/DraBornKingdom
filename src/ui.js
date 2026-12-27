@@ -1,5 +1,19 @@
 import {
   createElement,
+  CloudLightning,
+  Tornado,
+  Move,
+  RotateCw,
+  Layers,
+  SunMedium,
+  Eclipse,
+  Bird,
+  Bug,
+  Grip,
+  ChevronDown,
+  ArrowUp,
+  Wind,
+  MapPinned,
   Volume2,
   VolumeX,
   Maximize,
@@ -75,6 +89,20 @@ import {
   Flag
 } from 'lucide'
 const icons = {
+  CloudLightning,
+  Tornado,
+  Move,
+  RotateCw,
+  Layers,
+  SunMedium,
+  Eclipse,
+  Bird,
+  Bug,
+  Grip,
+  ChevronDown,
+  ArrowUp,
+  Wind,
+  MapPinned,
   Volume2,
   VolumeX,
   Maximize,
@@ -180,15 +208,21 @@ export function read(k, d) {
     return d
   }
 }
-export const prefs = read('prefs', {
-  kind: 0,
-  music: 50,
-  sfx: 65,
-  mute: false,
-  quality: matchMedia('(pointer:coarse)').matches ? 0 : 1,
-  look: 60,
-  first: false
-})
+export const prefs = {
+  ...{
+    kind: 0,
+    music: 50,
+    sfx: 65,
+    mute: false,
+    quality: matchMedia('(pointer:coarse)').matches ? 0 : 1,
+    look: 60,
+    first: false,
+    lighting: true,
+    autoFull: true
+  },
+  ...read('prefs', {})
+}
+prefs.shadows ??= prefs.quality > 0
 export const auth = read('auth', {})
 export const open = () => !$('#veil').hidden
 export function close() {
@@ -252,7 +286,7 @@ export function music(key) {
     audio.loop = true
   }
   if (!prefs.mute && prefs.music) {
-    audio.volume = prefs.music * 0.01 * { day: 1, boss: 0.21, night: 0.51 }[key]
+    audio.volume = prefs.music * 0.01 * { day: 1, boss: 0.21, night: 0.51, tempest: 0.7 }[key]
     audio.play().catch(() => {})
   } else audio?.pause()
 }
@@ -288,14 +322,61 @@ export function sound(k) {
     s.start()
   }
 }
+const loops = {}
+let stormTimer, weatherBus
+function playAmbience(key, gain) {
+  const volume = !prefs.mute && !document.hidden && unlocked ? Math.min(1, gain * prefs.sfx * 0.01) : 0
+  if (!volume && !loops[key]) return
+  if (!loops[key]) {
+    const a = (loops[key] = new Audio('./score/' + key + '.mp3'))
+    a.loop = key !== 'thunder'
+    a.volume = 0
+  }
+  const a = loops[key]
+  a.volume = volume
+  if (!volume) a.pause()
+  else if (a.paused) a.play().catch(() => {})
+}
+export function thunder(meters) {
+  if ((loops.thunder && !loops.thunder.paused) || stormTimer) return
+  stormTimer = setTimeout(
+    () => {
+      stormTimer = null
+      if (!weatherBus) return
+      if (loops.thunder) loops.thunder.currentTime = 0
+      playAmbience('thunder', 0.85 / (1 + meters * 0.026))
+    },
+    Math.min(1200, meters * 10)
+  )
+}
+export function ambience(kind, d = 0, wet = false) {
+  if (!kind) {
+    clearTimeout(stormTimer)
+    stormTimer = weatherBus = null
+    for (let a of Object.values(loops)) a.pause()
+    return
+  }
+  weatherBus = [kind, d, wet]
+  const fraction = 1 / (1 + d * 0.045)
+  playAmbience('twister', kind === 'tornado' ? 0.12 + 0.82 * fraction : 0)
+  playAmbience('ashfall', kind === 'eruption' ? 0.1 + 0.54 * fraction : 0)
+  playAmbience('downpour', kind === 'storm' ? 0.48 : kind === 'tornado' ? 0.3 : wet ? 0.17 : 0)
+}
 export function refreshAudio() {
   if (audio) {
     audio.pause()
     music(score)
   }
+  if (weatherBus) ambience(...weatherBus)
+  if (prefs.mute || !prefs.sfx) loops.thunder?.pause()
   $('#volume').innerHTML = icon(prefs.mute ? 'volume-x' : 'volume-2')
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) audio?.pause()
-  else if (unlocked) music(score)
+  if (document.hidden) {
+    audio?.pause()
+    for (const a of Object.values(loops)) a.pause()
+  } else if (unlocked) {
+    music(score)
+    if (weatherBus) ambience(...weatherBus)
+  }
 })

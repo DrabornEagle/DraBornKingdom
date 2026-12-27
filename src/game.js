@@ -1,4 +1,5 @@
-import './hud.css'
+import { hudFrame, placeControls, editing, layoutAction } from './layout.js'
+import { raidBosses, moons, forecasts } from './events.js'
 import { Land, index, shrines, building, biome, regions, inside, npcs, clamp, SEA, safe, R } from './land.js'
 import {
   Realm,
@@ -15,6 +16,7 @@ import {
   progress,
   items,
   creatures,
+  titleFor,
   recipes,
   craft,
   distance,
@@ -35,6 +37,8 @@ import {
   store,
   read,
   music,
+  ambience,
+  thunder,
   sound,
   toast,
   panel,
@@ -136,7 +140,9 @@ export class Game {
         }
         this.people = [this.p, ...d.people.filter((a) => a.name !== this.p.name)]
         this.world.time = d.time
-        this.world.monsters = d.list.map(([id, kind, x, y, z, yaw, hp, max, phase, feed]) => ({
+        if (d.weather) this.world.weather = d.weather
+        this.world.zones = d.zones || []
+        this.world.monsters = d.list.map(([id, kind, x, y, z, yaw, hp, max, phase, feed, variant, age]) => ({
           id,
           kind,
           x,
@@ -146,7 +152,9 @@ export class Game {
           hp,
           max,
           phase,
-          feed
+          feed,
+          variant,
+          age
         }))
         for (let e of d.events || []) this.event(e)
       }
@@ -154,6 +162,7 @@ export class Game {
         clearTimeout(timeout)
         if (!this.live) reject(Error('Odaya bağlanılamadı. Başka bir kod veya tek oyuncuyu dene.'))
         else {
+          if (editing()) layoutAction('cancel-layout')
           this.disconnected = true
           this.action('pause')
           toast('Bağlantı kesildi.')
@@ -182,26 +191,20 @@ export class Game {
     this.save()
     this.live = false
     clearInterval(this.saveTimer)
+    if (editing()) layoutAction('cancel-layout')
     this.listeners.abort()
     cancelAnimationFrame(this.frame)
     this.ws?.close()
     document.exitPointerLock?.()
+    this.atlas?.dispose()
+    ambience(null)
     this.view?.dispose()
     $('#hud').replaceChildren()
     if (import.meta.env.DEV) delete window.realm
   }
   hud() {
-    $('#hud').innerHTML = `
- <div id="stats"><button data-do="bag">${img(this.p.kind)}<b id="lvl"></b></button>
- <div><span id="role"></span><div class="meter health"><i></i><b></b></div><div class="meter hunger"><i></i></div><div class="meter xp"><i></i></div></div></div>
- <div id="hudright"><button id="where" data-do="map"></button>${only('map', 'map', 'Harita (M)')}${only('pause', 'menu', 'Menü')}</div>
- <div id="boss" hidden></div><div id="tags"></div><div id="cross"></div>
- <div id="way"></div><div id="hints"></div>
- <div id="bottom">${only('bag', 'backpack', 'Çanta (B)')}<div id="bar"></div>${only('craft', 'hammer', 'Üretim (C)')}</div>
- <div id="joystick"><div></div></div>
- <div id="touch"><button id="use" class="round" aria-label="Kullan">${icon('sword')}</button>${only('jump', 'arrow-big-up', 'Zıpla')}${only('talk', 'hand', 'Konuş')}</div>
- <button id="book" data-do="journal">${icon('scroll-text')}<span>Görevler</span></button>
- <div id="hurt"></div>`
+    $('#hud').innerHTML = hudFrame(this.p.kind)
+    requestAnimationFrame(placeControls)
     this.hotbar()
   }
   get canPlace() {
@@ -221,6 +224,7 @@ export class Game {
     const c = this.canvas
     this.on(window, 'resize', () => {
       this.view.resize()
+      this.previewSize = performance.now()
       if ($('#atlas')) this.atlas.draw()
     })
     this.on(window, 'pagehide', () => this.save())
@@ -354,6 +358,18 @@ export class Game {
         dx += ((boss.x - p.x) * pull) / d
         dz += ((boss.z - p.z) * pull) / d
         if (d < 4 && p.y < boss.y - 0.3) this.vy = Math.max(this.vy, 3)
+      }
+    }
+    const wind = this.world.weather
+    if (wind.kind === 'tornado' && !safe(p.x, p.z) && p.y >= wind.y - 2) {
+      const d = distance(p, wind)
+      if (d < 19) {
+        const strength = (1 - d / 19) * Math.min(1, wind.age / 3, wind.left / 3)
+        let u = (wind.x - p.x) / Math.max(0.5, d),
+          v = (wind.z - p.z) / Math.max(0.5, d)
+        dx += (u * 3.8 - v * 7) * strength
+        dz += (v * 3.8 + u * 7) * strength
+        if (d < 6 && p.y < wind.y + 7 && strength > 0.36) this.vy = Math.max(this.vy, 6 * strength)
       }
     }
     let xx = clamp(p.x + dx * dt, -R + 0.45, R - 0.45),
@@ -498,15 +514,26 @@ export class Game {
       }
     }
     if (e.t === 'spent' && own) this.consume('sigil')
-    if (e.t === 'rise') {
-      let boss = this.world.boss
-      if (boss && distance(p, boss) < 60) {
-        p.yaw = Math.atan2(p.x - boss.x, p.z - boss.z)
-        p.pitch = clamp(Math.atan2(boss.y - p.y - 2, distance(p, boss)), 0, 0.32)
+    if (e.t === 'sky') {
+      toast(forecasts[e.kind][0] + (e.kind === 'clear' ? '' : ' · Siper ara!'))
+      if (own && this.fun && (e.kind === 'tornado' || e.kind === 'eruption')) {
+        p.yaw = Math.atan2(p.x - e.x, p.z - e.z)
+        p.pitch = e.kind === 'eruption' ? 0.23 : 0.34
       }
-      toast(creatures[e.kind] + ' uyandı!')
     }
-    if (e.t === 'dawn') toast('Şafak söktü. Kanlı Ay kayboldu.')
+    if (e.t === 'impact') {
+      if (e.move === 'bolt') thunder(distance(p, e))
+      else if (distance(p, e) < 20) sound('hit')
+    }
+    if (e.t === 'rise') {
+      let boss = this.world.monsters.find((a) => a.id === e.id) || this.world.boss
+      if (boss && (own || !e.who) && distance(p, boss) < 60) {
+        p.yaw = Math.atan2(p.x - boss.x, p.z - boss.z)
+        p.pitch = clamp(Math.atan2(boss.y - p.y - 2, distance(p, boss)), 0, 0.84)
+      }
+      toast(titleFor(e) + ' uyandı!')
+    }
+    if (e.t === 'dawn') toast('Şafak söktü. ' + titleFor(e) + ' kayboldu.')
     if (e.t === 'wound' && own) this.damage(e.dmg)
     if (e.t === 'hit') {
       if (own) {
@@ -535,7 +562,14 @@ export class Game {
     let modal = open()
     if (modal) {
       this.clear()
-      if (this.offline && this.view.time > 0) return
+      if (this.offline && this.view.time > 0) {
+        if (editing() && this.preview !== this.previewSize) {
+          this.view.camera(this.p, 0, prefs.first)
+          this.view.draw(this, 0)
+          this.preview = this.previewSize
+        }
+        return
+      }
     }
     if (!modal || !this.offline) {
       this.cool = Math.max(0, this.cool - dt)
@@ -562,8 +596,12 @@ export class Game {
         this.lastSend = now
       }
     }
-    this.view.camera(this.p, dt, prefs.first)
-    this.view.draw(this, dt)
+    // Online simulation and network snapshots continue under the opaque panels.
+    if (!modal || editing() || now - (this.lastBackground || 0) > 700) {
+      this.view.camera(this.p, dt, prefs.first)
+      this.view.draw(this, dt)
+      this.lastBackground = now
+    }
     if (now - this.infoTimer > 100) {
       this.updateHud()
       this.infoTimer = now
@@ -572,12 +610,21 @@ export class Game {
       this.atlas.draw()
       this.mapTimer = now
     }
+    const f = this.world.weather
+    if (now - (this.soundTimer || 0) > 170) {
+      ambience(f.kind, f.kind === 'clear' ? 0 : distance(f, this.p), biome(this.p.x, this.p.z) === 2)
+      this.soundTimer = now
+    }
     let song =
-      this.world.boss && distance(this.world.boss, this.p) < 31
-        ? 'boss'
-        : isNight(this.world.time)
-          ? 'night'
-          : 'day'
+      f.kind === 'tornado'
+        ? 'tempest'
+        : this.world.boss && distance(this.world.boss, this.p) < 31
+          ? 'boss'
+          : f.kind !== 'clear'
+            ? 'tempest'
+            : isNight(this.world.time)
+              ? 'night'
+              : 'day'
     if (this.score !== song) {
       music(song)
       this.score = song
@@ -586,7 +633,9 @@ export class Game {
   updateHud() {
     let { p, h, world, view } = this,
       n = this.near,
-      boss = world.boss
+      boss = world.monsters
+        .filter((a) => a.hp && isBoss(a))
+        .sort((a, b) => distance(a, p) - distance(b, p))[0]
     $('#lvl').textContent = h.level
     $('#role').textContent = p.name
     $('.health i').style.width = (100 * h.hp) / life(h) + '%'
@@ -594,7 +643,7 @@ export class Game {
     $('.hunger i').style.width = h.food + '%'
     $('.xp i').style.width = (100 * h.xp) / threshold(h) + '%'
     $('#where').innerHTML =
-      regions[biome(p.x, p.z)] +
+      (world.weather.kind === 'clear' ? regions[biome(p.x, p.z)] : forecasts[world.weather.kind][0]) +
       '<small>' +
       clock(world.time) +
       '  ·  ' +
@@ -614,7 +663,7 @@ export class Game {
     if (boss)
       $('#boss').innerHTML =
         '<b>' +
-        creatures[boss.kind] +
+        titleFor(boss) +
         (boss.kind === 'void' ? ' · Evre ' + boss.phase : '') +
         '</b><div class="meter"><i style="width:' +
         (boss.hp / boss.max) * 100 +
@@ -737,17 +786,35 @@ export class Game {
     )
   }
   summons() {
-    panel(
-      'Dünya Bossları',
-      `<div class="story">${img(3)}<p>${this.fun ? 'Bir boss seç. Kanlı Ay çağrıldığında vakit geceye döner.' : 'Çağrı için 1 Hiçlik mührü harcanır. Kanlı Ay geceleri kendiliğinden doğar.'}</p></div>` +
-        ['void', 'wyrm', ...(this.fun ? ['moon'] : [])]
-          .map((k) => btn('summon/' + k, creatures[k], 'skull'))
+    const boss = this.world.boss
+    const select = (k, i) =>
+      btn('summon/' + k, creatures[k], ['skull', 'snowflake', 'bird', 'flame', 'bug'][i])
+    const story = boss
+      ? '<p>' + titleFor(boss) + ' uyanık. Yeni çağrı için savaşı bitir.</p>'
+      : '<div class="pair">' +
+        raidBosses.map(select).join('') +
+        (this.fun ? btn('summon/moon', 'Rastgele Ay', 'moon') : '') +
+        '</div>'
+    const power = this.fun
+      ? (boss
+          ? btn('dismiss', 'Bossu uzaklaştır', 'x')
+          : '<label>Ay canavarları</label><div class="pair">' +
+            Object.entries(moons)
+              .map(([k, v], i) =>
+                btn('lunar/' + k, v.name, ['moon', 'flame', 'snowflake', 'hourglass', 'mountain'][i])
+              )
+              .join('') +
+            '</div>') +
+        '<label>Hava olayları</label><div class="pair">' +
+        Object.entries(forecasts)
+          .map(([k, [name, i]]) =>
+            btn('weather/' + k, name, i, this.world.weather.kind === k ? 'selected' : '')
+          )
           .join('') +
-        (this.fun && this.world.boss ? btn('dismiss', 'Bossu uzaklaştır', 'x') : '') +
-        (this.fun
-          ? btn('time', isNight(this.world.time) ? 'Şafağı getir' : 'Geceyi başlat', 'moon', 'primary')
-          : '')
-    )
+        '</div>' +
+        btn('time', isNight(this.world.time) ? 'Şafağı getir' : 'Geceyi başlat', 'moon', 'primary')
+      : '<p>Her çağrı bir Hiçlik mührü harcar. Ay canavarı gün batımında kendiliğinden doğar.</p>'
+    panel(this.fun ? 'Dünya Olayları' : 'Dünya Bossları', story + power, 'events')
   }
   action(a, b) {
     if (a === 'pause')
@@ -767,7 +834,7 @@ export class Game {
        btn('map', 'Harita', 'map') +
        btn('journal', 'Görevler', 'scroll-text') +
        btn('camera', 'Kamera', 'eye') +
-       btn('summons', 'Bosslar', 'skull') +
+       btn('summons', this.fun ? 'Bosslar ve Hava' : 'Bosslar', 'skull') +
        btn('settings', 'Ayarlar', 'settings') +
        btn('help', 'Kontroller', 'gamepad-2') +
        '</div>'
@@ -838,6 +905,7 @@ export class Game {
       if (b === 'sigil') this.summons()
     }
     if (a === 'map') return this.atlas.show()
+    if (['rotate', 'tilt', 'follow', 'reset-map', 'names', 'foes'].includes(a)) return this.atlas.action(a, b)
     if (a === 'zoom') return this.atlas.zoom(+b)
     if (a === 'clear') {
       this.pin = null
@@ -871,6 +939,14 @@ export class Game {
       return this.craftPage(this.filter, b)
     }
     if (a === 'summons') return this.summons()
+    if (a === 'weather' && this.fun) {
+      this.send({ t: 'weather', kind: b })
+      close()
+    }
+    if (a === 'lunar' && this.fun && !this.world.boss) {
+      this.send({ t: 'summon', kind: 'moon', variant: b })
+      close()
+    }
     if (a === 'summon') {
       if (this.world.boss) return toast('Bir boss zaten uyanık.')
       if (!this.fun && !this.h.inv.sigil) return toast('Önce bir Hiçlik mührü üret.')

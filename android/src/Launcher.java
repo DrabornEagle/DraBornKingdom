@@ -42,11 +42,11 @@ public final class Launcher extends Activity {
             String json = getPreferences(0).getString("pack", null);
             if (json != null) {
                 JSONObject local = new JSONObject(json);
-                if (local.getInt("androidCode") == 1 && intact(local)) current = local;
+                if (local.getInt("androidCode") == 1 && local.optInt("nativeVersionCode", 1) >= embedded.getInt("nativeVersionCode") && intact(local)) current = local;
             }
         } catch (Exception ignored) { current = embedded; }
         browser = new WebView(this);
-        browser.setBackgroundColor(0xff061326);
+        browser.setBackgroundColor(0xff21131c);
         WebSettings settings = browser.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -124,7 +124,7 @@ public final class Launcher extends Activity {
     private void checkUpdate() {
         try {
             JSONObject next=new JSONObject(new String(get("build.json",64000),"UTF-8"));
-            if(next.getInt("androidCode")!=1||current.getString("id").equals(next.getString("id"))) return;
+            if(next.getInt("androidCode")!=1||next.optInt("nativeVersionCode",1)<embedded.getInt("nativeVersionCode")||current.getString("id").equals(next.getString("id"))) return;
             JSONObject list=next.getJSONObject("files");
             if(list.length()>120)return;
             Iterator<String> keys=list.keys();

@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import { Land, clamp } from '../src/land.js'
-import { Realm, round, items, weapons } from '../src/rules.js'
+import { Realm, isBoss, round, items, weapons } from '../src/rules.js'
 const names = /^[a-z][a-z0-9_]{2,15}$/
 const roomPattern = /^[A-Z0-9]{3,12}$/
 const origins = new Set([
@@ -171,9 +171,17 @@ export class Kingdom extends DurableObject {
         m.hp,
         m.max,
         m.phase,
-        m.feed
+        m.feed,
+        m.variant || null,
+        isBoss(m) ? round(m.age) : 0
       ])
-    return { time: this.world.time, list, people: this.members().map((w) => w.deserializeAttachment()) }
+    return {
+      time: this.world.time,
+      weather: this.world.weather,
+      zones: this.world.zones,
+      list,
+      people: this.members().map((w) => w.deserializeAttachment())
+    }
   }
   persist() {
     this.db.exec('INSERT OR REPLACE INTO saves VALUES(-1,?)', JSON.stringify(this.world.save()))
@@ -187,7 +195,7 @@ export class Kingdom extends DurableObject {
     } catch {
       return
     }
-    if (!a || !['move', 'edit', 'hit', 'summon', 'time', 'dismiss'].includes(a.t)) return
+    if (!a || !['move', 'edit', 'hit', 'summon', 'time', 'dismiss', 'weather'].includes(a.t)) return
     let p = ws.deserializeAttachment(),
       now = Date.now(),
       rate = this.cache.get(ws) || { stamp: now, n: 0 }
@@ -232,7 +240,11 @@ export class Kingdom extends DurableObject {
     let events = this.world.events.splice(0)
     for (let e of events)
       if (e.t === 'edit') this.db.exec('INSERT OR REPLACE INTO saves VALUES(?,?)', e.i, String(e.b))
-    if (now - this.checkpoint > 25000 || events.some((e) => e.t === 'rise' || e.dead)) this.persist()
+    if (
+      now - this.checkpoint > 25000 ||
+      events.some((e) => e.t === 'rise' || e.t === 'sky' || e.t === 'dismiss' || e.dead)
+    )
+      this.persist()
     let str = JSON.stringify({ t: 'state', ...this.state(), events })
     for (let w of clients) w.send(str)
   }
@@ -272,7 +284,7 @@ export default {
     const send = (v, status) => json(v, status, headers),
       fail = (error, s = 400) => send({ error }, s)
     if (req.method === 'OPTIONS') return new Response(null, { headers })
-    if (path === '/health') return send({ version: '0.1', capacity: 5 })
+    if (path === '/health') return send({ version: '0.2', capacity: 5 })
     if (path === '/socket' && req.headers.get('Upgrade') === 'websocket') {
       let r = u.searchParams.get('room')
       if (!/^[AF]-[A-Z0-9]{3,12}$/.test(r)) return fail('Kod hatalı')

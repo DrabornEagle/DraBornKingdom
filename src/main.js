@@ -2,6 +2,10 @@ import '@fontsource/cinzel/latin-800.css'
 import '@fontsource/cinzel/latin-ext-800.css'
 import '@fontsource-variable/manrope'
 import './style.css'
+import './hud.css'
+import './season.css'
+import { editControls, editing, layoutAction } from './layout.js'
+import { toggleFull, orientation } from './fullscreen.js'
 import {
   $,
   icon,
@@ -154,10 +158,21 @@ async function friends() {
       .join('') || '<p>Henüz arkadaş eklemedin.</p>'
 }
 function settings() {
+  const toggle = (key, label, i) =>
+    '<button class="switch" role="switch" aria-checked="' +
+    prefs[key] +
+    '" data-do="switch/' +
+    key +
+    '">' +
+    icon(i) +
+    label +
+    '<i></i></button>'
   panel(
     'Ayarlar',
     `
- <label>Görüntü kalitesi</label><div class="triple">${['Akıcı', 'Dengeli', 'Ultra'].map((v, k) => btn('quality/' + k, v, null, prefs.quality === k ? 'selected' : '')).join('')}</div>
+<div class="settingGroup"><label>Görüntü kalitesi</label><div class="triple">${['Akıcı', 'Dengeli', 'Ultra'].map((v, k) => btn('quality/' + k, v, null, prefs.quality === k ? 'selected' : '')).join('')}</div>
+ ${toggle('lighting', 'Işıklandırma', 'sun-medium')}${toggle('shadows', 'Gölgeler', 'eclipse')}
+ ${btn('arrange', 'Düğmeleri düzenle', 'move', 'editAction')}</div><div class="settingGroup">
  ${[
    ['music', 'Müzik'],
    ['sfx', 'Efektler'],
@@ -168,8 +183,10 @@ function settings() {
        `<label>${v}<input type="range" min="0" max="100" data-pref="${k}" value="${prefs[k]}"></label>`
    )
    .join('')}
+ ${location.hostname !== 'appassets.androidplatform.net' ? toggle('autoFull', 'Yatayda tam ekran', 'smartphone') : ''}
  <div class="pair">${btn('mute', prefs.mute ? 'Sesi aç' : 'Sessize al', prefs.mute ? 'volume-x' : 'volume-2')}${btn('fullscreen', 'Tam ekran', 'maximize')}</div>
- ${btn('help', 'Nasıl oynanır?', 'gamepad-2', 'link')}`
+ ${btn('help', 'Nasıl oynanır?', 'gamepad-2', 'link')}</div>`,
+    'preferences'
   )
 }
 function help() {
@@ -218,15 +235,15 @@ function leave() {
 }
 function news() {
   panel(
-    'Kül Yutan Uyanıyor',
-    `<div class="story">${art(3)}<div><small>SÜRÜM 0.1 · İLK SEFER</small><p>Hiçlik mührü kırıldığında Kül Yutan uyanır. Yuttuğu her blokla büyür. Çekiminden kurtulmak için koş ve uzak dövüş silahlarını kullan.</p></div></div><p>Şafak Kalesi’nden güneye yola çık. Dört biyomu dolaş, mağaralarda kristal ara ve gün batmadan geri dön. Kızıl gözleriyle Kanlı Ay yaklaşıyor.</p>${btn('lobby', 'Dünyaya Katıl', 'swords', 'primary')}`
+    'Fırtına Çağı',
+    `<img class="seasonArt" src="./tempest.webp" alt="Yanardağ Ayı ve hortum"><div><small>YENİ SEZON · v0.2</small><p>Güneş batınca göğe bak. Beş Ay canavarından biri uyanacak. Şimşek Anka, Köz Devi ve Çöl Hükümdarı seni bekliyor.</p></div><p>3D haritada hortumu takip et. Yerde ışıklı bir çember belirdiğinde uzaklaş. Eğlence modunda Bosslar ve Hava menüsünden olayları kendin başlatabilirsin.</p>${btn('lobby', 'Dünyaya Katıl', 'swords', 'primary')}`
   )
 }
 const repo = 'https://github.com/DrabornEagle/DraBornKingdom'
 function update() {
   panel(
     'DraBorn Kingdom',
-    `<div class="identity">${art(0)}<span><b>v0.1 · Android 1</b><small>Web ve Android</small></span></div><p>Başlatıcı, açılışta GitHub üzerinden yeni oyun dosyalarını denetler. Etkin oyun sırasında güncellemeler ana menüye dönene kadar bekler.</p><a class="primary" href="${repo}/releases/latest/download/DraBornKingdom.apk">${icon('smartphone')} Android APK</a><a class="link" href="${repo}" target="_blank" rel="noopener">GitHub</a>`
+    `<div class="identity">${art(0)}<span><b>v0.2 · Fırtına Çağı</b><small>Web ve Android</small></span></div><p>Başlatıcı, açılışta GitHub üzerinden yeni oyun dosyalarını denetler. Etkin oyun sırasında güncellemeler ana menüye dönene kadar bekler.</p><a class="primary" href="${repo}/releases/latest/download/DraBornKingdom.apk">${icon('smartphone')} Android APK</a><a class="link" href="${repo}" target="_blank" rel="noopener">GitHub</a>`
   )
 }
 function select(a, b) {
@@ -237,6 +254,19 @@ function select(a, b) {
 async function action(id) {
   if (loading) return
   let [a, b] = id.split('/')
+  if (editing()) return layoutAction(a === 'close' ? 'cancel-layout' : a)
+  if (a === 'arrange') return editControls(game)
+  if (a === 'switch' && ['lighting', 'shadows', 'autoFull'].includes(b)) {
+    prefs[b] = !prefs[b]
+    store('prefs', prefs)
+    if (b === 'autoFull') orientation(true)
+    else if (game) {
+      game.view.configure(prefs)
+      game.previewSize = performance.now()
+    }
+    document.querySelector('[data-do="' + id + '"]').setAttribute('aria-checked', prefs[b])
+    return
+  }
   if (a === 'close') {
     if (game?.disconnected) return leave()
     close()
@@ -248,6 +278,7 @@ async function action(id) {
     prefs.quality = Number(b)
     store('prefs', prefs)
     game?.view.configure(prefs)
+    if (game) game.previewSize = performance.now()
     return settings()
   }
   if (a === 'mute') {
@@ -257,11 +288,7 @@ async function action(id) {
     if (open()) settings()
     return
   }
-  if (a === 'fullscreen') {
-    if (document.fullscreenElement) return document.exitFullscreen()
-    if (document.documentElement.requestFullscreen) return document.documentElement.requestFullscreen()
-    return toast('Tam ekran için cihazın tarayıcı menüsünü kullan.')
-  }
+  if (a === 'fullscreen') return toggleFull()
   if (game) return game.action(a, b)
   if (a === 'lobby') {
     offline = online === false
@@ -308,19 +335,20 @@ document.addEventListener('click', (e) => {
     sound('click')
     action(a).catch((err) => toast(err.message))
   }
-  if (e.target === $('#veil') && !loading && !game?.disconnected) close()
+  if (e.target === $('#veil') && !editing() && !loading && !game?.disconnected) close()
 })
 document.addEventListener('input', (e) => {
   let k = e.target.dataset.pref
   if (k) {
     prefs[k] = +e.target.value
     store('prefs', prefs)
-    if (k === 'music') refreshAudio()
+    if (k === 'music' || k === 'sfx') refreshAudio()
   }
   if (e.target.id === 'code') e.target.value = code = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')
 })
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !loading) {
+    if (editing()) return layoutAction('cancel-layout')
     if (game?.disconnected) leave()
     else if (open()) close()
     else game?.action('pause')

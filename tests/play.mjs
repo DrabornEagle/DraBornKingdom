@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 
 const backend = await local()
 process.env.VITE_SERVER = (await backend.ready).href.slice(0, -1)
-const app = await createServer({ server: { host: '127.0.0.1', port: 5199, strictPort: true } })
+const app = await createServer({ server: { hmr: false, host: '127.0.0.1', port: 5199, strictPort: true } })
 await app.listen()
 mkdirSync('test-results', { recursive: true })
 const browser = await chromium.launch({

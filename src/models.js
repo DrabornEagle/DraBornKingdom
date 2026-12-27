@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { moons } from './events.js'
 import { rand } from './land.js'
 const gold = 0xf1ab38,
   dark = 0x202039,
@@ -21,7 +22,8 @@ function part(key, list, material) {
       g.rotateY(ry)
       g.translate(x, y, z)
       let color = new T.Color(c)
-      if ([cyan, 0xff167d, 0xff1000, purple].includes(c)) color.multiplyScalar(3)
+      if ([cyan, 0xff167d, 0xff1000, purple, 0xff4c06, 0x8deaff, 0xe3a5ff, 0xfce34f].includes(c))
+        color.multiplyScalar(3)
       let a = []
       for (let i = 0; i < 24; i++) a.push(...color.toArray())
       g.setAttribute('color', new T.Float32BufferAttribute(a, 3))
@@ -258,14 +260,14 @@ export function pose(o, w, t, moving, attack, k = 0) {
   }
   l.rotation.z = w === 'bow' ? -0.42 : 0
 }
-export function monster(kind) {
+export function monster(kind, variant = 'blood') {
   if (kind === 'zombie') return adventurer(3)
   let o = new T.Group(),
     mat = (o.mat = new T.MeshLambertMaterial({ vertexColors: true })),
     a = [],
     color = 0x261832
   function piece(id, v, x, y, z) {
-    return add(o, part(kind + id, v, mat), x, y, z)
+    return add(o, part(kind + (variant || '') + id, v, mat), x, y, z)
   }
   if (kind === 'spider') {
     a.push(
@@ -291,6 +293,244 @@ export function monster(kind) {
       for (let i of [1, 2]) a.push([0xff1000, 0.108 * i * s, 0.41, 0.61, 0.081, 0.091, 0.051])
       a.push([white, 0.21 * s, 0.165, 0.536, 0.07, 0.211, 0.09, -s * 0.28])
     }
+  } else if (kind === 'raptor') {
+    // The pinions hinge independently of the breastplate and the long train.
+    let plum = 0x50277e,
+      storm = 0x302153,
+      arc = 0xe3a5ff
+    a.push(
+      [storm, 0, 0, 0, 2.9, 2.5, 3.6],
+      [plum, 0, 1.1, 1.45, 2.25, 1.85, 2.25],
+      [gold, 0, 1, 2.8, 0.89, 0.69, 1.36],
+      [0xffe698, 0, 0.68, 3.39, 0.55, 0.66, 0.37],
+      [gold, 0, -0.06, 1.94, 1.46, 1.46, 0.36, 0.785],
+      [arc, 0, -0.06, 2.18, 0.88, 0.88, 0.26, 0.785],
+      [white, 0, -0.06, 2.34, 0.41, 0.41, 0.13, 0.785]
+    )
+    o.wings = []
+    o.train = []
+    for (let s of sides) {
+      a.push(
+        [arc, s * 0.67, 1.39, 2.62, 0.89, 0.26, 0.23, s * 0.37],
+        [white, s * 0.47, 1.45, 2.72, 0.18, 0.29, 0.15],
+        [gold, s * 0.84, 1.89, 2.46, 1.43, 0.24, 0.33, s * 0.43],
+        [plum, s * 1.16, 2.2, 1.79, 0.42, 1.95, 0.48, -s * 0.65, -0.5]
+      )
+      for (let i = 0; i < 4; i++)
+        a.push([
+          i % 2 ? arc : plum,
+          s * (0.61 + i * 0.19),
+          1.92 + 0.35 * i,
+          1.3 - i * 0.38,
+          0.38,
+          1.44,
+          0.32,
+          -0.41 * s,
+          -0.59
+        ])
+      const wing = []
+      for (let i = 0; i < 12; i++) {
+        let x = s * (0.31 + i * 0.72),
+          y = 0.59 * Math.sin(i * 0.36) + 0.15 * i,
+          len = 4.15 - 0.21 * i
+        wing.push(
+          [i % 2 ? storm : plum, x, y, -0.25, 0.89, 0.55, len, 0, 0, s * 0.18],
+          [gold, x, y + 0.21, len / 2 - 0.26, 0.86, 0.31, 0.41],
+          [arc, x, y + 0.11, len / 2, 0.79, 0.16, 0.21],
+          [
+            i % 3 ? 0x8846d6 : gold,
+            x,
+            y - 0.23,
+            -len * 0.67,
+            0.76,
+            0.52,
+            len * 0.86,
+            0.11 * s,
+            -0.23,
+            -s * 0.28
+          ],
+          [
+            i % 2 ? arc : 0x905cff,
+            x + s * 0.49,
+            y - 0.44,
+            -len * 0.97,
+            0.66,
+            0.32,
+            1.6,
+            0.33 * s,
+            -0.28,
+            -s * 0.4
+          ]
+        )
+      }
+      o.wings.push(piece('shoulder' + s, wing, s * 1.06, 0.44, 0))
+      for (let j = 0; j < 3; j++)
+        o.train.push(
+          piece(
+            'train' + s + j,
+            [
+              [
+                j % 2 ? arc : plum,
+                0.26 * s,
+                0,
+                -3 + j * 0.48,
+                0.52,
+                0.4,
+                6 - j * 0.82,
+                0,
+                0,
+                -s * (j * 0.18 + 0.08)
+              ],
+              [gold, s * (0.73 + j * 0.75), 0, -5.5 + j, 0.61, 0.61, 0.93, 0.78],
+              [arc, s * (0.73 + j * 0.75), 0, -6 + j, 0.38, 0.38, 0.72, 0.78]
+            ],
+            s * (0.36 + j * 0.22),
+            -0.5,
+            -1
+          )
+        )
+    }
+  } else if (kind === 'colossus') {
+    const basalt = 0x392837,
+      obsidian = 0x23192e,
+      slag = 0x6e3940,
+      fire = 0xff4c06
+    a.push(
+      [basalt, 0, 0.39, 0, 4.25, 4.48, 2.61],
+      [obsidian, 0, 2.83, 0.23, 2.8, 2.53, 2.46],
+      [fire, 0, 2.77, 1.53, 2.36, 0.25, 0.26],
+      [gold, 0, 3.6, 1.59, 0.84, 0.84, 0.29, 0.78],
+      [fire, 0, 0.63, 1.4, 2.41, 2.41, 0.39, 0.785],
+      [obsidian, 0, 0.63, 1.62, 1.99, 1.99, 0.44, 0.785],
+      [fire, 0, 0.63, 1.91, 1.4, 1.4, 0.36, 0.785],
+      [0xfce34f, 0, 0.63, 2.15, 0.82, 0.82, 0.23, 0.785]
+    )
+    o.fists = []
+    o.knees = []
+    for (let s of sides) {
+      a.push(
+        [slag, s * 0.9, 3.21, 1.53, 1.71, 0.39, 0.41, s * 0.28],
+        [0xfce34f, s * 0.74, 2.77, 1.72, 0.31, 0.23, 0.17],
+        [gold, s * 1.59, 3.93, 0.19, 0.54, 2.44, 0.79, -0.52 * s],
+        [obsidian, s * 3, 1.82, 0, 2.57, 2.36, 3.47],
+        [fire, s * 3, 1.51, 0, 2.72, 0.27, 3.56],
+        [slag, s * 3, 2.11, 0, 2.89, 0.78, 3.71],
+        [gold, s * 3, 2, 1.89, 0.92, 0.92, 0.21, 0.785]
+      )
+      for (let i = 0; i < 5; i++)
+        a.push([
+          i % 2 ? fire : basalt,
+          s * (1.75 + 0.48 * i),
+          3.32 - 0.11 * i,
+          -0.4,
+          0.34,
+          2.3 - i * 0.28,
+          0.62,
+          -s * 0.39
+        ])
+      for (let i = 0; i < 3; i++)
+        a.push([i === 0 ? gold : slag, s * 1.47, 0.87 - i * 0.73, 1.42, 1.6, 0.41, 0.48, 0.45 * s])
+      const arm = [
+        [basalt, 0, -1.8, 0, 1.64, 3.6, 1.72],
+        [fire, 0, -2.37, 0.1, 2.47, 1.79, 2.29]
+      ]
+      for (let i = 0; i < 4; i++)
+        arm.push(
+          [i % 2 ? slag : obsidian, 0, -1.53 - i * 0.51, 0.1, 2.59, 0.41, 2.47],
+          [basalt, -0.91 + i * 0.63, -3.76, 0.59, 0.51, 1.28, 1.71]
+        )
+      o.fists.push(piece('gauntlet', arm, 3.23 * s, 1.26, 0))
+      o.knees.push(
+        piece(
+          'knee',
+          [
+            [obsidian, 0, -1.12, 0, 1.83, 2.88, 1.96],
+            [fire, 0, -1, 0, 1.91, 0.29, 1.99],
+            [slag, 0, -2.48, 0.24, 2.08, 1.1, 2.65]
+          ],
+          1.18 * s,
+          -1.31,
+          0
+        )
+      )
+    }
+  } else if (kind === 'scarab') {
+    // Turquoise carapace, articulated pincers and a gilded stinger.
+    const shell = 0x0d6065,
+      shade = 0x122838,
+      jade = 0x26b59c
+    a.push(
+      [shade, 0, 0, 0, 4.24, 2.13, 4.51],
+      [shell, 0, 0.97, -0.61, 3.94, 1.27, 3.17],
+      [gold, 0, 0.64, 1.02, 3.99, 0.46, 0.58],
+      [gold, 0, 0.62, 2.27, 1.31, 1.31, 0.43, 0.785],
+      [cyan, 0, 0.62, 2.56, 0.81, 0.81, 0.28, 0.785]
+    )
+    o.feet = []
+    o.claws = []
+    for (let s of sides) {
+      for (let i = 0; i < 3; i++) {
+        a.push([0xfce34f, s * (0.81 + 0.41 * i), 0.09 + 0.07 * i, 2.33, 0.32, 0.38, 0.32, 0.71])
+        a.push([
+          i % 2 ? jade : gold,
+          s * (0.78 + 0.42 * i),
+          1.64 - i * 0.15,
+          -0.72,
+          0.32,
+          0.39,
+          3.2,
+          -s * 0.31
+        ])
+        o.feet.push(
+          piece(
+            'legs' + s,
+            [
+              [gold, s * 1.12, 0, 0, 2.34, 0.37, 0.59, 0.3 * s],
+              [shell, s * 2.65, -0.81, 0, 0.68, 2.87, 0.71, 0.47 * s],
+              [gold, s * 3.24, -1.85, 0, 0.51, 0.78, 0.55, 0.46 * s]
+            ],
+            s * 1.81,
+            0.18,
+            1 - i * 1.31
+          )
+        )
+      }
+      o.claws.push(
+        piece(
+          'claw' + s,
+          [
+            [shade, s * 0.83, 0, 1.16, 1, 1, 3, 0, 0, 0.51 * s],
+            [gold, s * 1.72, 0, 2.56, 2.1, 1.53, 1.96],
+            [shell, s * 1.73, 0, 2.75, 2.29, 1.62, 1.43],
+            [jade, s * 2.49, 0, 4, 0.75, 1.03, 2.84, 0, 0, -s * 0.39],
+            [gold, s * 1.1, 0, 3.62, 0.55, 0.83, 1.78, 0, 0, 0.12 * s]
+          ],
+          s * 1.5,
+          0.15,
+          1.56
+        )
+      )
+    }
+    let tail = []
+    for (let i = 0; i < 12; i++) {
+      let an = i * 0.31
+      tail.push([
+        i % 3 === 2 ? gold : shell,
+        0,
+        2.82 - 2.82 * Math.cos(an),
+        -2.8 * Math.sin(an),
+        1.31 - i * 0.047,
+        0.98,
+        1.03,
+        0,
+        an
+      ])
+    }
+    tail.push(
+      [gold, 0, 4.98, 2.36, 1.57, 1.57, 1.61, 0.785],
+      [cyan, 0, 3.89, 2.87, 0.66, 2.01, 0.56, 0, -0.42]
+    )
+    o.sting = piece('stinger', tail, 0, 0.07, -1.76)
   } else if (kind === 'wyrm') {
     o.wings = []
     for (let s of sides) {
@@ -329,7 +569,8 @@ export function monster(kind) {
       mat.fog = false
       mat.emissive.setHex(0x42090a)
     }
-    let rock = moon ? 0xa99587 : 0x21142e,
+    const lunar = moons[variant] || moons.blood
+    let rock = moon ? lunar.stone : 0x21142e,
       eye = moon ? 0xff1000 : 0xff167d
     for (let x = -3; x <= 3; x++)
       for (let y = -3; y <= 3; y++) {
@@ -337,7 +578,7 @@ export function monster(kind) {
         if (d > 12) continue
         let depth = 1.8 + Math.sqrt(13 - d)
         a.push([
-          rand(x, y) > 0.7 ? (moon ? 0x615365 : 0x412c59) : rock,
+          rand(x, y) > 0.7 ? (moon ? lunar.shadow : 0x412c59) : rock,
           x * 0.73,
           y * 0.73,
           0,
@@ -366,6 +607,106 @@ export function monster(kind) {
           ])
         a.push([gold, s * 1.22, 1.71, 1.38, 2.36, 0.27, 0.43, 0.22 * s])
       }
+    }
+    if (moon && variant !== 'blood') {
+      let ice = variant === 'frost',
+        sand = variant === 'dune',
+        volcano = variant === 'magma'
+      // Orbiting, separately animated pieces give each moon a different silhouette.
+      const orbit = []
+      for (let i = 0; i < 24; i++) {
+        const r = (i * Math.PI) / 12,
+          u = Math.sin(r),
+          v = Math.cos(r),
+          j = rand(i, 83)
+        if (sand) {
+          orbit.push(
+            [i % 2 ? gold : lunar.rim, 4.3 * u, 0, 4.3 * v, 0.91, 0.125, 0.16, 0, 0, r],
+            [
+              i % 2 ? lunar.shadow : lunar.stone,
+              (3 + 0.93 * j) * u,
+              j * 0.33,
+              (3 + 0.93 * j) * v,
+              0.37,
+              0.49,
+              0.39,
+              r
+            ]
+          )
+        } else if (ice) {
+          for (let k = 0; k < 3; k++)
+            orbit.push([
+              k === 2 ? 0x8deaff : k === 1 ? 0x96eaff : 0x3074c6,
+              (2.68 + k * j) * u,
+              (2.68 + k * j) * v,
+              0,
+              0.46 - k * 0.17,
+              1.28,
+              0.6 - k * 0.15,
+              -r
+            ])
+        } else if (volcano) {
+          orbit.push([
+            i % 3 ? lunar.shadow : 0xff4c06,
+            u * (3.29 + j),
+            v * (3.29 + j),
+            0.72 * Math.sin(4 * r),
+            0.32,
+            0.27 + 0.51 * j,
+            0.51,
+            r
+          ])
+        } else orbit.push([i % 2 ? 0xff4c06 : gold, u * 2.71, v * 2.71, 0, 0.39, 0.83, 0.42, 0.5 - r])
+        // Incandescent channels trace the face between basalt plates.
+        if ((ice || volcano || variant === 'flame') && i % 2 === 0) {
+          for (let k = 0; k < 3; k++) {
+            const r1 = 1.97 - 0.31 * k
+            if (
+              (v < 0 && Math.abs(u * r1) < 1.93) ||
+              (Math.abs(v * r1 - 0.5) < 0.46 && Math.abs(u * r1) < 1.52)
+            )
+              continue
+            a.push([
+              ice ? 0x8deaff : 0xff4c06,
+              u * r1,
+              v * r1,
+              2.06 - 0.17 * (r1 - 1.31),
+              0.08 + 0.042 * j,
+              0.57,
+              0.42,
+              -r + (k % 2 ? 0.34 : -0.34)
+            ])
+          }
+        }
+      }
+      o.orbit = piece('orbit', orbit, 0, 0, 0)
+      if (sand) {
+        o.orbit.rotation.x = 0.32
+        for (let s of sides)
+          for (let i = 0; i < 8; i++)
+            a.push([
+              i % 2 ? gold : 0x216982,
+              s * (2.24 + 0.38 * Math.sin(0.44 * i)),
+              1.69 - i * 0.52,
+              0.77,
+              0.74,
+              0.54,
+              0.96
+            ])
+      }
+      if (volcano)
+        for (let i = -2; i <= 2; i++) {
+          let high = 1.6 - 0.21 * Math.abs(i)
+          a.push(
+            [lunar.shadow, i * 0.61, 2.2, 0, 0.59, high, 1.2],
+            [0xff4c06, i * 0.61, 2.2 + high * 0.5, 0, 0.61, 0.22, 1.21]
+          )
+        }
+      if (ice || sand)
+        a.push(
+          [sand ? gold : lunar.shadow, 0, 1.62, 2.14, 0.93, 0.93, 0.39, 0.785],
+          [0x8deaff, 0, 1.62, 2.38, 0.47, 0.47, 0.22, 0.785]
+        )
     }
     if (!moon)
       a.push(

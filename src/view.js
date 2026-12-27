@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { Effects } from './effects.js'
+import { moons } from './events.js'
 import { Terrain } from './tiles.js'
 import { adventurer, monster, pose, freeParts, handItem } from './models.js'
 import { SEA, N, biome, clamp, npcs, palette, unpack, rand } from './land.js'
@@ -29,7 +31,10 @@ function skybox(scene) {
     sun: { value: v(0.54, 0.6, -0.5).normalize() },
     sky: { value: color(0x2787ef) },
     horizon: { value: color(0xffebcb) },
-    light: { value: 1 }
+    light: { value: 1 },
+    weather: { value: 0 },
+    time: { value: 0 },
+    flash: { value: 0 }
   }
   return mesh(
     scene,
@@ -45,7 +50,10 @@ function skybox(scene) {
       fragmentShader: `
  varying vec3 dir;
  uniform vec3 sun,sky,horizon;
- uniform float light;
+ uniform float light,time,weather,flash;
+ float hash(vec2 p){vec3 k=fract(p.xyx*.1031);k+=dot(k,k.yzx+33.33);return fract((k.x+k.y)*k.z);}
+ float cloud(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
  void main(){
  vec3 d=normalize(dir); float a=clamp(d.y,0.,1.);
  vec3 c=mix(horizon,sky,smoothstep(0.,.68,a));
@@ -53,6 +61,12 @@ function skybox(scene) {
  vec2 cell=floor(d.xz*247.);
  float stars=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.54);
  c+=step(.998,stars)*smoothstep(.13,.4,a)*(1.-light);
+ if(weather>.01){
+  vec2 p=d.xz/(.16+a)*2.4+vec2(.098*time,.025*time);
+  float m=cloud(p)*.55+cloud(2.1*p+time*.041)*.25+cloud(4.4*p)*.14+cloud(9.2*p)*.06;
+  c=mix(c,c*(.13+1.31*m*m)+vec3(.109,.065,.18)*pow(m,3.),weather*smoothstep(0.,.26,a));
+ }
+ c+=flash*vec3(.39,.41,.81);
  gl_FragColor=vec4(c,1.);
  #include <colorspace_fragment>
  }`
@@ -194,6 +208,23 @@ export class View {
       new T.MeshBasicMaterial(),
       sparks.slice(0, 75).map(([x, y, z], i) => [x, y, z, 0.09, 0.055, 0.09, i % 2 ? 0xffefa8 : 0xffb7b2])
     )
+    this.effects = new Effects(s)
+    this.water.material.onBeforeCompile = (shader) => {
+      this.waterTime = shader.uniforms.uTime = { value: 0 }
+      shader.vertexShader =
+        'uniform float uTime;\n' +
+        shader.vertexShader
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+        transformed.y+=.054*sin(1.2*position.x+uTime*1.85)+.044*cos(position.z*1.8+position.x*.8-uTime);`
+          )
+          .replace(
+            '#include <beginnormal_vertex>',
+            `#include <beginnormal_vertex>
+        objectNormal.xz+=vec2(-.071*cos(1.2*position.x+uTime*1.85),.086*sin(position.z*1.8+position.x*.8-uTime));`
+          )
+    }
     this.t = new Terrain(s, L)
     this.actors = new Map()
     this.fx = []
@@ -219,7 +250,15 @@ export class View {
   configure(prefs) {
     this.prefs = prefs
     this.far = [53, 70, 91][prefs.quality]
-    this.renderer.shadowMap.enabled = !!prefs.quality
+    this.renderer.shadowMap.enabled = prefs.shadows
+    this.sun.castShadow = prefs.shadows
+    const resolution = [768, 1536, 2048][prefs.quality]
+    if (resolution !== this.sun.shadow.mapSize.x) {
+      this.sun.shadow.mapSize.set(resolution, resolution)
+      this.sun.shadow.map?.dispose()
+      this.sun.shadow.map = null
+    }
+    this.t.configure(prefs)
     this.renderer.shadowMap.needsUpdate = true
     this.resize()
   }
@@ -257,7 +296,7 @@ export class View {
     let o = this.actors.get(id),
       human = typeof a.kind === 'number'
     if (!o) {
-      o = human ? adventurer(a.kind, !!a.npc) : monster(a.kind)
+      o = human ? adventurer(a.kind, !!a.npc) : monster(a.kind, a.variant)
       this.scene.add(o)
       this.actors.set(id, o)
       o.position.set(a.x, a.y, a.z)
@@ -279,8 +318,50 @@ export class View {
       o.halo.children.forEach((q, j) => (q.rotation.x = 0.2 * Math.sin(t * 3 + j)))
     }
     if (o.wings) o.wings.forEach((w, j) => (w.rotation.z = (j ? 1 : -1) * Math.sin(t * 4) * 0.58))
-    if (a.kind === 'moon') o.scale.setScalar(2.18)
-    o.mat.emissive.setHex(o.flash > t ? 0xff4a38 : a.kind === 'moon' ? 0x2a080c : 0x000000)
+    const charge = this.attacking.has(a.id) ? 1 : 0
+    if (a.kind === 'moon') {
+      o.scale.setScalar(2.18 + Math.sin(t * 2) * 0.026)
+      if (o.orbit) {
+        if (a.variant === 'dune') o.orbit.rotation.y = t * 0.77
+        else o.orbit.rotation.z = t * (a.variant === 'frost' ? 0.185 : 0.51)
+      }
+    }
+    if (o.train) {
+      o.train.forEach((f, i) => (f.rotation.x = -0.19 + 0.37 * Math.sin(t * 3 + i * 0.38)))
+      o.rotation.x = -charge * 0.18 + 0.07 * Math.cos(t * 4)
+      o.wings.forEach(
+        (w, j) => (w.rotation.z = (j ? 1 : -1) * (0.31 + 0.61 * Math.sin(t * (charge ? 6 : 3.3))))
+      )
+    }
+    if (o.sting) {
+      o.sting.rotation.x = 0.2 * Math.sin(t * 3) + charge * 0.63
+      o.sting.rotation.z = 0.18 * Math.sin(t * 2.7)
+      o.claws.forEach((q, i) => (q.rotation.y = (i ? 1 : -1) * (-0.17 + 0.24 * Math.sin(t * 3.8 + i))))
+    }
+    if (o.fists) {
+      o.fists.forEach(
+        (q, i) =>
+          (q.rotation.x = smooth(
+            q.rotation.x,
+            charge ? -2.34 : -0.32 + 0.31 * Math.sin(t * 2.6 + i * 3.14),
+            Math.min(1, dt * (charge ? 3 : 15))
+          ))
+      )
+      o.knees.forEach((q, i) => (q.rotation.x = 0.21 * Math.sin(t * 2.6 + i * 3.14)))
+    }
+    o.mat.emissive.setHex(
+      o.flash > t
+        ? 0xff4a38
+        : a.kind === 'moon'
+          ? a.variant === 'frost'
+            ? 0x15457c
+            : a.variant === 'dune'
+              ? 0x53270a
+              : 0x300908
+          : charge
+            ? 0x491b0b
+            : 0x000000
+    )
     if (o.flash > t) o.rotation.z = 0.12
     else o.rotation.z = 0
   }
@@ -303,6 +384,7 @@ export class View {
   }
   event(e, game) {
     let m = this.actors.get(e.id)
+    if (e.t === 'impact') this.effects.impact(e, this, game.p)
     if (e.t === 'edit') {
       let [x, y, z] = unpack(e.i),
         a = v(x + 0.5, y + 0.5, z + 0.5)
@@ -335,7 +417,7 @@ export class View {
     if (e.t === 'wound' && e.who === game.p.name) {
       this.shake = 0.3
       this.burst(e, 0xff3c27)
-      if (distance(e, game.p) > 3)
+      if (!e.move && distance(e, game.p) > 3)
         this.particle(e, v(game.p.x, game.p.y + 1, game.p.z), 0xff2953, 0.42, 0.25, 0.55)
     }
   }
@@ -357,32 +439,79 @@ export class View {
     let hour = world.time % cycle
     let light = clamp(Math.min((hour + 10) / 32, (316 - hour) / 32), 0, 1)
     if (hour > 455) light = (hour - 455) / 35
-    let rain = c === 2 || (hour > 230 && hour < 265)
-    let mist = c === 3 ? 0xffd9a0 : c === 1 ? 0xe1f3ff : rain ? 0x8daebd : 0xffefd1
-    s.fog.color.copy(color(0x263268)).lerp(color(mist), light)
-    s.fog.far = this.far * (rain ? 0.78 : 1)
-    s.fog.near = s.fog.far * 0.57
+    this.attacking = new Set(world.zones.map((a) => a.owner).filter(Boolean))
+    this.effects.draw(g, t, dt, this.prefs.quality)
+    const f = world.weather,
+      lit = this.prefs.lighting,
+      active = f.kind !== 'clear',
+      ash = f.kind === 'eruption'
+    const strength = active ? clamp(Math.min(f.age, f.left) / 3, 0, 1) : 0,
+      flash = lit ? this.effects.flash : 0
+    const rain = active ? !ash : c === 2
+    const sunset = clamp(1 - Math.abs(hour - 295) / 28, 0, 1)
+    let mist = c === 3 ? 0xffdfa6 : c === 1 ? 0xe5f4ff : c === 2 ? 0xb1c7cc : 0xffefd1
+    s.fog.color
+      .copy(color(0x27315a))
+      .lerp(color(mist), light)
+      .lerp(color(0xf78564), sunset * 0.65)
+      .lerp(color(ash ? 0xdb6946 : 0x827e99), strength * (0.56 + light * 0.37))
+    s.fog.far = this.far * (rain && !active ? 0.82 : 1)
+    s.fog.near = s.fog.far * (active ? 0.39 : 0.58)
     let u = this.sky.material.uniforms
     u.horizon.value.copy(s.fog.color)
-    u.sky.value.copy(color(0x090d2c)).lerp(color(rain ? 0x396384 : 0x2978e4), light)
-    u.light.value = light
+    u.sky.value
+      .copy(color(0x090d2c))
+      .lerp(color(c === 2 ? 0x396384 : 0x287cde), light)
+      .lerp(color(ash ? 0x501832 : 0x281f40), strength * 0.93)
+    u.light.value = light * (1 - strength * 0.91)
+    u.weather.value = strength
+    u.time.value = t
+    u.flash.value = flash
     this.sky.position.copy(p)
-    this.ambient.intensity = 0.75 + light * (rain ? 0.78 : 1.04)
-    this.ambient.color.copy(color(0x889fff)).lerp(color(0xfff9f4), light)
-    sun.intensity = 0.3 + light * (rain ? 0.69 : 1.93)
-    sun.position.set(p.x + 24, p.y + 34, p.z + 18)
+    this.ambient.intensity = lit ? 0.83 + light * (rain ? 0.82 : 1.17) + flash * 1.24 : 2.19
+    this.ambient.color.copy(
+      lit
+        ? color(0x94a6ff)
+            .lerp(color(0xfff9fa), light)
+            .lerp(color(ash ? 0xffb69a : 0xcccaff), strength * 0.7)
+        : color(0xffffff)
+    )
+    this.ambient.groundColor.setHex(lit ? 0xb59baa : 0xeeeeee)
+    sun.intensity = lit ? 0.39 + light * (rain ? 0.83 : 1.76) + flash * 3.4 : 0.77
+    sun.color
+      .copy(color(0xb2bfff))
+      .lerp(color(0xffefcd), light)
+      .lerp(color(0xff9977), sunset * 0.83)
+    const theta = clamp(hour / 300, 0, 1) * Math.PI
+    let ray = lit ? v(31 * Math.cos(theta), 18 + 22 * Math.sin(theta), 18) : v(24, 34, 18)
+    sun.position.copy(ray).add(p)
+    u.sun.value.copy(ray).normalize()
     sun.target.position.set(p.x, p.y, p.z)
     if (t - this.lastShadow > 0.2) {
       this.renderer.shadowMap.needsUpdate = true
       this.lastShadow = t
     }
     this.lamp.position.set(p.x, p.y + 1.86, p.z)
-    this.lamp.intensity = p.y < 14 || !light ? 18 : 1.6
+    this.lamp.intensity = !lit ? 0 : p.y < 14 || !light ? 21 + Math.sin(t * 6) * 1.4 : 1.6
+    this.clouds.material.opacity = 0.85 * (1 - strength)
+    if (this.waterTime) this.waterTime.value = t
     this.clouds.position.x = 12 * Math.sin(t * 0.03)
     this.clouds.material.color.copy(s.fog.color)
     this.water.position.y = SEA + 0.4 + 0.056 * Math.sin(t * 2)
-    let weather = c === 1 ? this.snow : c === 3 ? this.sand : rain ? this.rain : this.leaves
+    let weather = active
+      ? ash
+        ? this.sand
+        : this.rain
+      : c === 1
+        ? this.snow
+        : c === 3
+          ? this.sand
+          : rain
+            ? this.rain
+            : this.leaves
     for (let f of [this.rain, this.snow, this.sand, this.leaves]) f.visible = f === weather && p.y > 13
+    weather.rotation.z = active ? 0.36 : 0
+    this.sand.material.color.setHex(ash ? 0xf45821 : 0xffffff)
     weather.position.set(p.x + (t % 4) - 2, p.y - 4 - ((t * (weather === this.rain ? 13 : 1.35)) % 5), p.z)
     this.beacon.visible = !!g.pin
     if (g.pin) this.beacon.position.set(g.pin.x, 29, g.pin.z)
@@ -429,8 +558,20 @@ export class View {
         this.actors.delete(id)
       }
     let boss = world.boss
-    this.lightning.visible = !!boss
-    if (boss) this.lightning.position.copy(boss)
+    this.lightning.visible = lit && (!!boss || ash)
+    if (boss) {
+      this.lightning.position.copy(boss)
+      this.lightning.intensity = 170 + Math.sin(t * 7) * 32
+      this.lightning.color.setHex(
+        moons[boss.variant]?.glow ||
+          { colossus: 0xff3a07, scarab: 0x41ffe1, wyrm: 0x4fccff }[boss.kind] ||
+          0xc13eff
+      )
+    } else if (ash) {
+      this.lightning.position.set(f.x, f.y + 9, f.z)
+      this.lightning.intensity = 900 + Math.sin(t * 5) * 160
+      this.lightning.color.setHex(0xff5826)
+    }
     this.marker.visible = !!this.target && (g.slot === 'pick' || g.canPlace)
     if (this.marker.visible) this.marker.position.set(...this.target.p).addScalar(0.5)
     this.fx = this.fx.filter((a) => {
@@ -454,6 +595,7 @@ export class View {
       o.material?.dispose()
       if (o.isInstancedMesh) o.dispose()
     })
+    this.t.dispose()
     freeParts()
     this.sun.shadow.dispose()
     this.renderer.dispose()

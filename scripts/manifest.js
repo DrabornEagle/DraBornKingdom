@@ -7,8 +7,9 @@ for (let file of fs.readdirSync('dist', { recursive: true }).sort()) {
   files[file] = hash(fs.readFileSync('dist/' + file))
 }
 const id = hash(JSON.stringify(files))
+// androidCode identifies the pack format accepted by installed v0.1 launchers.
 fs.writeFileSync(
   'dist/build.json',
-  JSON.stringify({ id, version: '0.1', androidCode: 1, files }, null, 2) + '\n'
+  JSON.stringify({ id, version: '0.2', androidCode: 1, nativeVersionCode: 2, files }, null, 2) + '\n'
 )
 console.log('DraBorn Kingdom', id.slice(0, 12), Object.keys(files).length, 'files')

@@ -65,6 +65,57 @@ function atlas() {
       a.fillStyle = '#ffffff'
       a.fillRect(10, 10, 12, 12)
     }
+    // Keep the silhouettes readable at a distance and add finer grain at close range.
+    a.scale(0.25, 0.25)
+    const stroke = (x, y, w, h, col) => {
+      a.fillStyle = col
+      a.fillRect(x, y, w, h)
+    }
+    for (let i = 0; i < 440; i++) {
+      const x = Math.floor(rand(i, b, 19) * 128),
+        y = Math.floor(rand(b, i, 18) * 128)
+      stroke(x, y, 1 + Math.floor(rand(i, b, 88) * 4), 2, i % 2 ? '#fff8cb1a' : '#2f15271a')
+    }
+    if (b === 4 || b === 11) {
+      for (let x = 0; x < 128; x += 3)
+        for (let y = 0; y < 128; y += 2) {
+          let bend = 3 * Math.sin(y * 0.093 + x * 0.21) + Math.sin(y * 0.31 + x)
+          const u = Math.floor(x + bend)
+          if (b === 4) stroke(u, y, 2, 2, x % 2 ? '#3b171849' : '#fab85a38')
+          else stroke(y, u, 2, 2, x % 2 ? '#48251d3a' : '#ffe49630')
+        }
+      for (let i = 0; i < 4; i++) {
+        let x = b === 4 ? 24 + i * 21 : 26 + i * 24,
+          y = 24 + Math.floor(rand(i, b) * 74)
+        stroke(x, y, 6, 5, '#3218249e')
+        stroke(x + 1, y + 5, 4, 1, '#ffd77891')
+      }
+    }
+    if (b === 1 || b === 5 || b === 16 || b === 22 || b === 23) {
+      for (let i = 0; i < 92; i++) {
+        const x = Math.floor(rand(i, b, 8) * 123),
+          y = Math.floor(rand(i, b, 2) * 121)
+        stroke(x, y, 3, 7, '#19352238')
+        stroke(x + 2, y - 2, 3, 5, '#fff7ab46')
+      }
+    }
+    if (b === 7 || b === 8 || b === 6)
+      for (let i = 1; i < 14; i++)
+        for (let x = 0; x < 128; x += 2) {
+          let y = i * 9 + Math.floor(Math.sin(x * 0.054 + i * 0.56) * 5 + Math.sin(x * 0.17 + i) * 1.6)
+          stroke(x, y, 2, 2, '#fffddb49')
+          stroke(x, y + 2, 2, 2, '#623d4817')
+        }
+    if ([3, 9, 8, 21, 18, 15, 12].includes(b))
+      for (let i = 0; i < 8; i++) {
+        let y = Math.floor(rand(i, b) * 128)
+        for (let x = 0; x < 54; x += 2) {
+          y += i % 2 ? 2 : -2
+          const k = Math.floor((i * 31 + x + 3 * Math.sin(0.23 * x + i)) % 125)
+          stroke(k, y, 3, 2, b === 8 ? '#ccffff9c' : '#14213830')
+          stroke(k, y + 2, 2, 1, '#fffcc456')
+        }
+      }
     a.restore()
   }
   let map = new T.CanvasTexture(c)
@@ -72,7 +123,48 @@ function atlas() {
   map.magFilter = T.NearestFilter
   map.minFilter = T.NearestMipmapLinearFilter
   map.anisotropy = 4
-  return map
+  // Derive tangent normals from the same painted texels. Each tile is sampled independently.
+  const rgba = a.getImageData(0, 0, c.width, c.height).data
+  const normals = new Uint8Array(rgba.length),
+    materials = new Uint8Array(rgba.length),
+    glow = new Uint8Array(rgba.length)
+  const light = (i) => rgba[i] * 0.3 + rgba[i + 1] * 0.59 + rgba[i + 2] * 0.11
+  for (let y = 0; y < c.height; y++)
+    for (let x = 0; x < c.width; x++) {
+      const b = (x >> 7) + 8 * (y >> 7),
+        i = 4 * (x + c.width * y),
+        lit = light(i)
+      const dx = x % 128 > 0 && x % 128 < 127 ? (light(i - 4) - light(i + 4)) * 0.007 : 0
+      const dy = y % 128 > 0 && y % 128 < 127 ? (light(i + c.width * 4) - light(i - c.width * 4)) * 0.007 : 0
+      let l = 127 / Math.sqrt(1 + dx * dx + dy * dy)
+      normals[i] = 128 + dx * l
+      normals[i + 1] = 128 + dy * l
+      normals[i + 2] = 128 + l
+      normals[i + 3] = 255
+      materials[i + 1] =
+        b === 8 || b === 24 ? 47 : b === 15 ? 78 : b === 12 ? 115 : Math.min(252, 198 + 0.16 * lit)
+      materials[i + 2] = b === 15 ? 156 : b === 12 ? 47 : 0
+      materials[i + 3] = 255
+      if (b === 14 || b === 24 || (b === 12 && rgba[i + 2] > 195)) {
+        const f = b === 12 ? 0.38 : b === 14 && lit < 170 ? 0.075 : 0.91
+        for (let k = 0; k < 3; k++) glow[i + k] = rgba[i + k] * f
+      }
+      glow[i + 3] = 255
+    }
+  function data(pixels) {
+    let tex = new T.DataTexture(pixels, c.width, c.height)
+    tex.flipY = true
+    tex.generateMipmaps = true
+    tex.magFilter = T.LinearFilter
+    tex.minFilter = T.LinearMipmapLinearFilter
+    tex.anisotropy = 4
+    tex.needsUpdate = true
+    return tex
+  }
+  const emissiveMap = data(glow)
+  emissiveMap.colorSpace = T.SRGBColorSpace
+  const surface = data(materials)
+  return { map, normalMap: data(normals), metalnessMap: surface, roughnessMap: surface, emissiveMap }
 }
 const faces = [
   [
@@ -128,8 +220,32 @@ export class Terrain {
   constructor(scene, land) {
     this.scene = scene
     this.land = land
-    this.mat = new T.MeshLambertMaterial({ map: atlas(), vertexColors: true })
+    this.textures = atlas()
+    this.lightweight = new T.MeshLambertMaterial({
+      map: this.textures.map,
+      vertexColors: true,
+      emissive: 0xffffff,
+      emissiveMap: this.textures.emissiveMap
+    })
+    this.full = new T.MeshStandardMaterial({
+      ...this.textures,
+      vertexColors: true,
+      metalness: 1,
+      roughness: 1,
+      emissive: 0xffffff,
+      normalScale: new T.Vector2(0.67, 0.67)
+    })
     this.chunks = new Map()
+  }
+  configure(prefs) {
+    this.mat = prefs.quality > 0 && prefs.lighting ? this.full : this.lightweight
+    this.mat.emissiveIntensity = prefs.lighting ? 1.02 : 0
+    for (const m of this.chunks.values()) m.material = this.mat
+  }
+  dispose() {
+    for (let tex of new Set(Object.values(this.textures))) tex.dispose()
+    this.full.dispose()
+    this.lightweight.dispose()
   }
   build(cx, cz) {
     if (cx < -6 || cz < -6 || cx >= 6 || cz >= 6) return

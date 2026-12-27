@@ -1,4 +1,5 @@
 import { R, SEA, rand, clamp, inside, safe, index, building, drop, npcs, caves } from './land.js'
+import { moons, raidBosses, choose, advanceSky, changeSky, calm, bossSpell } from './events.js'
 export const classes = ['Şövalye', 'İzci', 'Büyücü']
 export const items = {
   sword: ['Şafak Kılıcı', 'sword'],
@@ -49,7 +50,10 @@ export const creatures = {
   spider: 'Diken Örümceği',
   void: 'Kül Yutan',
   moon: 'Kanlı Ay',
-  wyrm: 'Buz Ejderi'
+  wyrm: 'Buz Ejderi',
+  raptor: 'Şimşek Anka',
+  colossus: 'Köz Devi',
+  scarab: 'Çöl Hükümdarı'
 }
 export function hero(kind, fun, save) {
   const state = {
@@ -118,7 +122,9 @@ export const clock = (t) => {
   let n = Math.floor(((((t % cycle) / cycle) * 24 + 5) % 24) * 60)
   return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0')
 }
-export const isBoss = (m) => ['moon', 'void', 'wyrm'].includes(m.kind)
+export const isBoss = (m) => m.kind === 'moon' || raidBosses.includes(m.kind)
+export const titleFor = (m) =>
+  m.kind === 'moon' ? (moons[m.variant] || moons.blood).name : creatures[m.kind]
 export const range = (m) => (isBoss(m) ? (m.kind === 'void' ? 3 + m.phase : 4) : 0.55)
 export function aim(p, m, w, land) {
   let d = distance(p, m),
@@ -144,6 +150,11 @@ export class Realm {
     this.time = save?.time ?? 66
     this.monsters = save?.monsters || []
     this.cool = new Map()
+    this.weather = save?.weather || calm()
+    this.zones = save?.zones || []
+    this.previousWeather = save?.previousWeather
+    this.previousMoon = save?.previousMoon || this.monsters.find((m) => m.kind === 'moon')?.variant
+    this.serial = save?.serial ?? 5000
     if (!save) {
       const pts = [
         [5, 32],
@@ -166,15 +177,26 @@ export class Realm {
     return this.monsters.find((m) => isBoss(m) && m.hp > 0)
   }
   spawn(kind, x, z, id) {
-    let max = { zombie: 62, spider: 44, void: 860, moon: 660, wyrm: 740 }[kind],
+    let max = {
+        zombie: 62,
+        spider: 44,
+        void: 860,
+        moon: 660,
+        wyrm: 740,
+        raptor: 810,
+        colossus: 1040,
+        scarab: 765
+      }[kind],
       y = this.land.top(x, z)
     let m = { id, kind, x, z, y, yaw: 0, hp: max, max, phase: 1, age: 0, feed: 0, cd: 0 }
     if (isBoss(m)) m.y += kind === 'moon' ? 40 : 5
     this.monsters.push(m)
     return m
   }
-  summon(kind, p) {
-    if (this.boss || !['moon', 'void', 'wyrm'].includes(kind)) return false
+  summon(kind, p, variant, natural = false) {
+    if (typeof kind !== 'string' || !['moon', ...raidBosses].includes(kind)) return false
+    if (this.boss && !(natural && kind === 'moon' && !this.monsters.some((m) => m.kind === 'moon' && m.hp)))
+      return false
     if (kind === 'moon' && !isNight(this.time)) this.time = 300
     let d = kind === 'moon' ? 48 : 19
     let x = clamp(p.x - Math.sin(p.yaw) * d, -86, 86),
@@ -187,15 +209,29 @@ export class Realm {
       x = p.x * 0.58
       z = p.z * 0.58
     }
-    this.spawn(kind, x, z, 100 + Math.floor(this.time * 10))
-    this.events.push({ t: 'rise', kind })
+    let m = this.spawn(kind, x, z, ++this.serial)
+    if (kind === 'moon') {
+      m.variant =
+        typeof variant === 'string' && Object.hasOwn(moons, variant)
+          ? variant
+          : choose(moons, this.previousMoon)
+      this.previousMoon = m.variant
+    }
+    this.events.push({ t: 'rise', kind, variant: m.variant, id: m.id, who: natural ? null : p.name })
     return true
   }
   input(p, a) {
     let { t, x, y, z, b, w, id } = a,
       L = this.land
+    if (t === 'weather' && this.fun) {
+      changeSky(this, a.kind, p, true)
+      return
+    }
     if (t === 'dismiss' && this.fun && this.boss) {
+      const id = this.boss.id
       this.boss.hp = 0
+      this.zones = this.zones.filter((a) => a.owner !== id)
+      this.events.push({ t: 'dismiss', id })
       return
     }
     if (t === 'time' && this.fun) {
@@ -204,8 +240,8 @@ export class Realm {
       return
     }
     if (t === 'summon') {
-      if (this.fun || a.kind === 'void' || a.kind === 'wyrm')
-        if (this.summon(a.kind, p) && !this.fun) this.events.push({ t: 'spent', who: p.name })
+      if (this.fun || raidBosses.includes(a.kind))
+        if (this.summon(a.kind, p, a.variant) && !this.fun) this.events.push({ t: 'spent', who: p.name })
       return
     }
     if (
@@ -274,11 +310,14 @@ export class Realm {
     if (!players.length) return
     let L = this.land,
       night = isNight(this.time)
-    if (night && !was && !this.boss) this.summon('moon', players[0])
-    if (!night && this.boss?.kind === 'moon') {
-      this.boss.hp = 0
-      this.events.push({ t: 'dawn' })
-    }
+    if (night && !was) this.summon('moon', players[0], null, true)
+    if (!night)
+      for (const m of this.monsters)
+        if (m.kind === 'moon' && m.hp) {
+          m.hp = 0
+          this.events.push({ t: 'dawn', kind: 'moon', variant: m.variant })
+        }
+    advanceSky(this, dt, players)
     this.monsters = this.monsters.filter((m) => !isBoss(m) || m.hp)
     for (let m of this.monsters) {
       if (!m.hp) {
@@ -318,7 +357,10 @@ export class Realm {
             }
           }
         }
-        if (m.cd <= 0 && d < (start ? 18 : 14)) {
+        if (m.kind === 'raptor') m.y += dt * 3
+        if (m.kind === 'scarab' || m.kind === 'colossus')
+          m.y += (L.top(m.x, m.z) + (m.kind === 'scarab' ? 1.9 : 4.2) - m.y) * Math.min(1, dt * 5)
+        if (!bossSpell(this, m, p, d) && m.cd <= 0 && d < 14) {
           m.cd = start ? 4 : 3
           this.events.push({
             t: 'wound',
@@ -377,6 +419,7 @@ export class Realm {
     }
   }
   save() {
-    return { time: this.time, monsters: this.monsters }
+    let { time, monsters, weather, previousWeather, zones, serial, previousMoon } = this
+    return { time, monsters, weather, previousWeather, zones, serial, previousMoon }
   }
 }
