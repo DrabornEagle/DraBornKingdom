@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.cache/
+*.jks
+*.keystore
+*.apk
+*.aab
+*.env*
+android/build/
+test-results/
+.DS_Store
+*.log
+
+*.p12
+*.pem
+*.idsig
